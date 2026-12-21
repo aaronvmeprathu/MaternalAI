@@ -1,6 +1,6 @@
 # MaternalAI
 
-This workspace contains Module 1 of MaternalAI: antenatal report upload and OCR.
+This workspace contains Modules 1 and 2 of MaternalAI: antenatal report upload/OCR and rule-based clinical data extraction.
 
 ## Structure
 
@@ -34,6 +34,8 @@ Then open the local Vite URL shown in the terminal and upload a synthetic or de-
 `POST /api/ocr` accepts a multipart `file` upload with PDF, PNG, JPG, or JPEG content. Files are limited to 15 MB and PDFs are limited to 10 pages. Uploaded files are processed in memory and are not permanently stored.
 
 Successful responses include `success`, `filename`, `page_count`, `character_count`, and `extracted_text`. OCR text is unverified and must be reviewed by a qualified healthcare professional.
+
+`POST /api/extraction` accepts `{ "extracted_text": "..." }` and returns supported clinical fields with their value, unit, source text, rule-match status, and verification status. Missing fields remain empty and are never invented.
 
 ## Tests
 

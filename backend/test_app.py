@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from main import app
 from app.services.ocr_service import extract_pdf_text
+from app.services.extraction_service import extract_fields
 
 client = TestClient(app)
 
@@ -50,3 +51,24 @@ def test_ocr_endpoint_rejects_unsupported_extension():
 
     assert response.status_code == 400
     assert "Unsupported file type" in response.json()["detail"]
+
+
+def test_extraction_returns_traceable_values_and_missing_fields():
+    text = "Patient ID TEST-0001\nAge 28 years\nGestational Age 24 weeks\nBlood Pressure 112/74 mmHg\nHemoglobin (Hb) 11.2 g/dL\nWeight 64.5 kg"
+
+    result = extract_fields(text)
+    fields = {field["key"]: field for field in result["fields"]}
+
+    assert result["field_count"] == 6
+    assert fields["blood_pressure"]["value"] == "112/74"
+    assert fields["blood_pressure"]["source_text"] == "Blood Pressure 112/74 mmHg"
+    assert fields["blood_pressure"]["verification_status"] == "unverified"
+    assert "Fasting blood glucose" in result["missing_fields"]
+
+
+def test_extraction_endpoint_accepts_ocr_text():
+    response = client.post("/api/extraction", json={"extracted_text": "Patient ID TEST-0001\nAge 28 years"})
+
+    assert response.status_code == 200
+    assert response.json()["success"] is True
+    assert response.json()["fields"][0]["value"] == "TEST-0001"

@@ -2,6 +2,8 @@ import os
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.ocr import OCRResponse
+from app.schemas.extraction import ExtractionRequest, ExtractionResponse
+from app.services.extraction_service import extract_fields
 from app.services.ocr_service import OCRValidationError, process_report
 
 app = FastAPI(
@@ -53,6 +55,11 @@ async def _process_upload(file: UploadFile) -> OCRResponse:
 @app.post("/api/ocr", response_model=OCRResponse)
 async def ocr_report(file: UploadFile = File(...)) -> OCRResponse:
     return await _process_upload(file)
+
+
+@app.post("/api/extraction", response_model=ExtractionResponse)
+def extract_report(request: ExtractionRequest) -> ExtractionResponse:
+    return ExtractionResponse(**extract_fields(request.extracted_text))
 
 
 @app.post("/upload", response_model=OCRResponse, include_in_schema=False)

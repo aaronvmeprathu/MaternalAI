@@ -13,8 +13,10 @@ const Icon = ({ name, size = 18 }) => {
     copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" /></>,
     check: <path d="m5 12 4 4L19 6" />,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
-    spark: <path d="m12 3-1.3 4.7a2 2 0 0 1-1.4 1.4L4.6 10.5l4.7 1.4a2 2 0 0 1 1.4 1.4L12 18l1.3-4.7a2 2 0 0 1 1.4-1.4l4.7-1.4-4.7-1.4a2 2 0 0 1-1.4-1.4z" />,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
+    spark: <path d="m12 3-1.3 4.7a2 2 0 0 1-1.4 1.4L4.6 10.5l4.7 1.4a2 2 0 0 1 1.4 1.4L12 18l1.3-4.7a2 2 0 0 1 1.4-1.4l4.7-1.4-4.7-1.4a2 2 0 0 1-1.4-1.4z" />,
+    calendar: <><rect x="3" y="4" width="18" height="17" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></>,
+    pulse: <path d="M3 12h4l2-6 4 12 2-6h6" />,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
@@ -25,11 +27,14 @@ function formatSize(bytes) {
 
 function App() {
   const inputRef = useRef(null)
+  const [view, setView] = useState('landing')
   const [selectedFile, setSelectedFile] = useState(null)
   const [status, setStatus] = useState('Ready for a synthetic or de-identified report')
   const [result, setResult] = useState(null)
+  const [fields, setFields] = useState([])
   const [error, setError] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isExtracting, setIsExtracting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -50,16 +55,16 @@ function App() {
     }
     setSelectedFile(file)
     setResult(null)
+    setFields([])
     setError('')
     setCopied(false)
     setStatus(`${file.name} is ready to process`)
   }
 
-  const handleFileChange = (event) => chooseFile(event.target.files?.[0])
-
   const clearReport = () => {
     setSelectedFile(null)
     setResult(null)
+    setFields([])
     setError('')
     setCopied(false)
     setStatus('Ready for a synthetic or de-identified report')
@@ -77,6 +82,7 @@ function App() {
     setIsProcessing(true)
     setError('')
     setResult(null)
+    setFields([])
     setStatus('Reading report with OCR…')
     try {
       const response = await fetch(`${API_BASE_URL}/api/ocr`, { method: 'POST', body: formData })
@@ -95,6 +101,39 @@ function App() {
     }
   }
 
+  const extractClinicalFields = async () => {
+    if (!result?.extracted_text) return
+    setIsExtracting(true)
+    setError('')
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/extraction`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ extracted_text: result.extracted_text }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Clinical extraction failed.')
+      setFields(data.fields)
+      setStatus(`${data.field_count} clinical fields identified · review required`)
+    } catch (fetchError) {
+      setError(fetchError.message || 'Unable to extract clinical fields.')
+    } finally {
+      setIsExtracting(false)
+    }
+  }
+
+  const updateField = (key, value) => {
+    setFields((current) => current.map((field) => field.key === key
+      ? { ...field, value, verification_status: 'edited' }
+      : field))
+  }
+
+  const toggleVerified = (key) => {
+    setFields((current) => current.map((field) => field.key === key
+      ? { ...field, verification_status: field.verification_status === 'verified' ? 'unverified' : 'verified' }
+      : field))
+  }
+
   const copyText = async () => {
     if (!result?.extracted_text) return
     await navigator.clipboard.writeText(result.extracted_text)
@@ -102,43 +141,40 @@ function App() {
     window.setTimeout(() => setCopied(false), 1800)
   }
 
+  if (view === 'landing') {
+    return <Landing onEnter={() => setView('workspace')} />
+  }
+
   return (
-    <div className="app-shell">
+    <div className="workspace-shell">
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark">M</div><div><strong>Maternal<span>AI</span></strong><small>Care intelligence</small></div></div>
         <p className="workspace-label">Workspace</p>
-        <nav><a className="nav-item active" href="#upload"><Icon name="grid" />Overview</a><a className="nav-item" href="#reports"><Icon name="file" />Reports <span className="module-tag">Module 1</span></a></nav>
-        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Icon name="spark" size={16} /></div><strong>Module 1 in focus</strong><p>Upload and review OCR text before clinical extraction is added.</p></div><div className="profile"><div className="avatar">AI</div><div><strong>MaternalAI</strong><small>OCR workspace</small></div></div></div>
+        <nav><button className="nav-item active" type="button"><Icon name="grid" />Overview</button><button className="nav-item" type="button" onClick={() => document.getElementById('reports')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="file" />Reports <span className="module-tag">Module 2</span></button></nav>
+        <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Icon name="spark" size={16} /></div><strong>Clinical review mode</strong><p>Every extracted value stays linked to its OCR source and starts unverified.</p></div><div className="profile"><div className="avatar">AI</div><div><strong>MaternalAI</strong><small>Review workspace</small></div></div></div>
       </aside>
 
       <main className="main-content">
-        <header className="topbar"><div><p className="breadcrumb">Overview <span>/</span> Report upload</p><h1>Pregnancy report center <span>✦</span></h1><p className="welcome">Bring antenatal documents into a clear, reviewable text format.</p></div><div className="top-avatar">AI</div></header>
+        <header className="topbar"><div><p className="breadcrumb"><button type="button" onClick={() => setView('landing')}>MaternalAI</button> <span>/</span> Clinical review</p><h1>Pregnancy progress center <span>✦</span></h1><p className="welcome">A calm workspace for turning antenatal documents into reviewable clinical information.</p></div><div className="top-actions"><span className="live-dot">OCR online</span><div className="top-avatar">AI</div></div></header>
 
-        <section className="hero-strip"><div><span className="eyebrow">Module 1 · Report upload and OCR</span><h2>One calm place for the next care conversation.</h2><p>Use synthetic or de-identified reports while we turn document images into unverified text for review.</p></div><div className="hero-orbit"><span>OCR</span><i /><i /><i /></div></section>
+        <section className="progress-hero"><div className="hero-copy"><span className="eyebrow">Module 2 · Clinical data extraction</span><h2>Make every detail easier to review.</h2><p>Upload a report, let MaternalAI find the clinical fields, then confirm each value against the original document.</p><div className="hero-actions"><button type="button" className="dark-button" onClick={() => document.getElementById('upload')?.scrollIntoView({ behavior: 'smooth' })}>Upload a report <Icon name="arrow" size={16} /></button><button type="button" className="quiet-button" onClick={() => document.getElementById('workflow')?.scrollIntoView({ behavior: 'smooth' })}>How it works</button></div></div><div className="fetus-art" aria-hidden="true"><div className="fetus-orb"><span>OCR</span><i /><i /><i /></div><div className="orbit orbit-one" /><div className="orbit orbit-two" /><small>review<br />with care</small></div><div className="hero-note"><span>01</span><strong>Traceable by design</strong><p>Source text travels with every extracted field.</p></div></section>
 
-        <section className="stats-grid" aria-label="OCR overview"><div className="stat-card"><div className="stat-icon"><Icon name="file" size={17} /></div><div><span>Accepted formats</span><strong>04</strong><small>PDF · JPG · JPEG · PNG</small></div></div><div className="stat-card"><div className="stat-icon purple"><Icon name="check" size={17} /></div><div><span>Upload limit</span><strong>15 MB</strong><small>Up to 10 PDF pages</small></div></div><div className="stat-card"><div className="stat-icon peach"><Icon name="spark" size={17} /></div><div><span>Current status</span><strong>{isProcessing ? 'Reading' : 'Ready'}</strong><small>OCR text remains unverified</small></div></div></section>
+        <section className="monitor-row" aria-label="Workspace summary"><div className="mini-calendar"><div className="calendar-head"><span><Icon name="calendar" size={15} /> Timeline</span><b>Today</b></div><div className="week-row"><span>M<br /><b>12</b></span><span>T<br /><b>13</b></span><span className="selected-day">W<br /><b>14</b></span><span>T<br /><b>15</b></span><span>F<br /><b>16</b></span><span>S<br /><b>17</b></span><span>S<br /><b>18</b></span></div><p>Report review day <strong>·</strong> keep values connected to the source.</p></div><div className="monitor-card"><div><span className="card-label">Extraction progress</span><strong>{fields.length ? `${fields.filter((field) => field.verification_status === 'verified').length}/${fields.length}` : '—'}</strong><small>fields verified</small></div><div className="progress-ring"><span>{fields.length ? Math.round(fields.filter((field) => field.verification_status === 'verified').length / fields.length * 100) : 0}%</span></div></div><div className="insight-tile"><span className="tile-kicker">Today’s insight</span><strong>{result ? 'Report received' : 'A clearer review starts here'}</strong><p>{result ? `${result.page_count} page · ${result.character_count} OCR characters` : 'Use a synthetic report to explore the workflow.'}</p></div></section>
 
-        <div className="content-grid" id="upload">
-          <section className="panel upload-panel"><div className="panel-heading"><div><span className="section-kicker">Document center</span><h2>Upload a new report</h2><p>Drop a scan, photograph, or PDF here to extract its text.</p></div><div className="step-pill"><span>1</span> OCR</div></div>
-            <form onSubmit={handleSubmit} className="upload-form">
-              <label className={`upload-box ${selectedFile ? 'has-file' : ''} ${isDragging ? 'is-dragging' : ''}`} htmlFor="report-file" onDragOver={(event) => { event.preventDefault(); setIsDragging(true) }} onDragLeave={() => setIsDragging(false)} onDrop={(event) => { event.preventDefault(); setIsDragging(false); chooseFile(event.dataTransfer.files?.[0]) }}>
-                <input ref={inputRef} id="report-file" type="file" accept={ACCEPTED_EXTENSIONS.join(',')} onChange={handleFileChange} />
-                <div className="upload-icon"><Icon name="upload" size={23} /></div><span className="upload-title">{selectedFile ? selectedFile.name : 'Drop your report here'}</span><span className="upload-subtitle">or <u>browse files</u> from your device</span><span className="upload-types">PDF, JPG, JPEG, PNG <i>·</i> Max 15 MB</span>
-              </label>
-              {selectedFile && <div className="file-meta"><span className="file-dot"><Icon name="file" size={15} /></span><span><strong>{selectedFile.name}</strong><small>{formatSize(selectedFile.size)} · Ready to process</small></span><button type="button" className="icon-action" aria-label="Clear selected report" onClick={clearReport}><Icon name="close" size={16} /></button></div>}
-              <button type="submit" className="primary-button" disabled={isProcessing}><Icon name="spark" size={17} />{isProcessing ? 'Reading report…' : 'Extract report text'} <Icon name="arrow" size={17} /></button>
-            </form>
-            <div className="privacy-note"><span>✦</span> Development mode · use synthetic or de-identified reports</div><div className="status-line" aria-live="polite"><span className={isProcessing ? 'pulse' : ''} />{status}</div>{error && <div className="error-box" role="alert">{error}</div>}
-          </section>
+        <div className="section-heading" id="upload"><div><span className="section-kicker">Document center</span><h2>Upload and extract</h2></div><span className="step-label"><b>01</b> upload <i /> <b>02</b> review</span></div>
+        <div className="content-grid"><section className="panel upload-panel"><div className="panel-heading"><div><h3>Bring in a report</h3><p>PDF, JPG, JPEG, or PNG · maximum 15 MB</p></div><div className="secure-pill">in memory only</div></div><form onSubmit={handleSubmit} className="upload-form"><label className={`upload-box ${selectedFile ? 'has-file' : ''} ${isDragging ? 'is-dragging' : ''}`} htmlFor="report-file" onDragOver={(event) => { event.preventDefault(); setIsDragging(true) }} onDragLeave={() => setIsDragging(false)} onDrop={(event) => { event.preventDefault(); setIsDragging(false); chooseFile(event.dataTransfer.files?.[0]) }}><input ref={inputRef} id="report-file" type="file" accept={ACCEPTED_EXTENSIONS.join(',')} onChange={(event) => chooseFile(event.target.files?.[0])} /><div className="upload-icon"><Icon name="upload" size={23} /></div><span className="upload-title">{selectedFile ? selectedFile.name : 'Drop your report here'}</span><span className="upload-subtitle">or <u>browse files</u> from your device</span><span className="upload-types">Synthetic or de-identified documents only</span></label>{selectedFile && <div className="file-meta"><span className="file-dot"><Icon name="file" size={15} /></span><span><strong>{selectedFile.name}</strong><small>{formatSize(selectedFile.size)} · ready for OCR</small></span><button type="button" className="icon-action" aria-label="Clear selected report" onClick={clearReport}><Icon name="close" size={16} /></button></div>}<button type="submit" className="primary-button" disabled={isProcessing}><Icon name="spark" size={17} />{isProcessing ? 'Reading report…' : 'Start OCR review'} <Icon name="arrow" size={17} /></button></form><div className="status-line" aria-live="polite"><span className={isProcessing ? 'pulse' : ''} />{status}</div>{error && <div className="error-box" role="alert">{error}</div>}</section><section className="panel workflow-panel" id="workflow"><div className="panel-heading"><div><span className="section-kicker">The flow</span><h3>From report to review</h3></div><Icon name="pulse" size={20} /></div><div className="workflow-list"><div><b>01</b><span><strong>Read the document</strong><small>OCR preserves the page order.</small></span></div><div><b>02</b><span><strong>Find clinical fields</strong><small>Rules recognize common labels and units.</small></span></div><div><b>03</b><span><strong>Confirm the values</strong><small>You decide what is ready to use.</small></span></div></div><div className="safety-note"><span>✦</span><p><strong>Human review stays central.</strong><br />Extraction is an assistive first pass, never a diagnosis.</p></div></section></div>
 
-          <section className="panel insight-panel"><div className="panel-heading compact"><div><span className="section-kicker">Review first</span><h2>From document to text</h2></div><Icon name="spark" size={21} /></div><div className="timeline"><div className="timeline-item"><div className="timeline-number">01</div><div><strong>Upload a report</strong><p>Choose a supported file under 15 MB.</p></div></div><div className="timeline-item"><div className="timeline-number">02</div><div><strong>OCR reads each page</strong><p>PDF pages are rendered and read in order.</p></div></div><div className="timeline-item"><div className="timeline-number">03</div><div><strong>Review the output</strong><p>OCR is unverified text and needs human review.</p></div></div></div><div className="tip"><span>✦</span><p><strong>Clinical safety note</strong><br />MaternalAI supports professional review. It does not diagnose or replace medical advice.</p></div></section>
-        </div>
+        <section className="panel result-panel" id="reports"><div className="result-head"><div><span className="section-kicker">Step 01 · OCR output</span><h3>{result ? 'Extracted report text' : 'Your report text will appear here'}</h3></div>{result && <div className="result-actions"><span className="complete-pill"><Icon name="check" size={13} /> Complete</span><button type="button" className="copy-button" onClick={copyText}><Icon name="copy" size={14} />{copied ? 'Copied' : 'Copy text'}</button></div>}</div>{result ? <><div className="result-summary"><span>{result.page_count} {result.page_count === 1 ? 'page' : 'pages'}</span><span>{result.character_count} characters</span><span>unverified text</span><button type="button" className="extract-button" onClick={extractClinicalFields} disabled={isExtracting}>{isExtracting ? 'Finding fields…' : 'Find clinical fields'} <Icon name="arrow" size={14} /></button></div><pre className="result-box">{result.extracted_text || 'No readable text detected in the uploaded report.'}</pre></> : <div className="empty-result"><div className="empty-icon"><Icon name="file" size={20} /></div><p>OCR output will remain visible here so every extracted field can be traced back to its source.</p></div>}</section>
 
-        <section className="panel output-panel" id="reports"><div className="recent-header"><div><span className="section-kicker">Latest result</span><h2>{result ? 'Extracted report text' : 'Your OCR result will appear here'}</h2></div>{result && <span className="report-status ready"><Icon name="check" size={13} /> Complete</span>}</div>{result ? <><div className="result-summary"><span>{result.page_count} {result.page_count === 1 ? 'page' : 'pages'}</span><span>{result.character_count} characters</span><button type="button" className="copy-button" onClick={copyText}><Icon name="copy" size={14} />{copied ? 'Copied' : 'Copy text'}</button></div><pre className="result-box">{result.extracted_text || 'No readable text detected in the uploaded report.'}</pre></> : <div className="empty-result"><div className="empty-icon"><Icon name="file" size={20} /></div><p>After processing, the extracted text and page summary will be shown in this space.</p></div>}</section>
-        <footer>MaternalAI <span>·</span> Module 1 <span>·</span> OCR output is unverified and requires professional review</footer>
+        {fields.length > 0 && <section className="panel fields-panel"><div className="result-head"><div><span className="section-kicker">Step 02 · Clinical review</span><h3>Check the extracted fields</h3></div><span className="review-badge">{fields.filter((field) => field.value).length} found · {fields.filter((field) => !field.value).length} missing</span></div><p className="review-intro">Review, correct, and verify each value against the original report. Missing values stay blank.</p><div className="field-grid">{fields.map((field) => <article className={`field-card ${field.verification_status}`} key={field.key}><div className="field-card-top"><div><span>{field.label}</span><small>{field.source_text || 'No matching source text found'}</small></div><button type="button" className={`verify-button ${field.verification_status === 'verified' ? 'is-verified' : ''}`} onClick={() => toggleVerified(field.key)}>{field.verification_status === 'verified' ? <><Icon name="check" size={13} /> Verified</> : 'Verify'}</button></div><div className="field-input-row"><input aria-label={field.label} value={field.value || ''} placeholder="Missing · enter manually" onChange={(event) => updateField(field.key, event.target.value)} /><span>{field.unit || '—'}</span></div>{field.value && <em>{field.verification_status === 'edited' ? 'Edited · verify against source' : 'Rule match · unverified'}</em>}</article>)}</div></section>}
+        <footer>MaternalAI <span>·</span> Module 2 <span>·</span> Clinical outputs require qualified professional review</footer>
       </main>
     </div>
   )
+}
+
+function Landing({ onEnter }) {
+  return <div className="landing-page"><nav className="landing-nav"><div className="brand landing-brand"><div className="brand-mark">M</div><div><strong>Maternal<span>AI</span></strong><small>Care intelligence</small></div></div><div className="landing-links"><a href="#story">Our approach</a><a href="#workflow">Workflow</a><a href="#safety">Safety first</a></div><button type="button" className="nav-cta" onClick={onEnter}>Open workspace <Icon name="arrow" size={15} /></button></nav><main className="landing-main"><section className="landing-hero"><div className="landing-copy"><span className="eyebrow">A calmer way to read antenatal reports</span><h1>Turn the details into a <i>clearer</i> next step.</h1><p>MaternalAI helps care teams move from document to reviewable information with thoughtful OCR and transparent clinical extraction.</p><div className="landing-actions"><button type="button" className="dark-button" onClick={onEnter}>Explore the workspace <Icon name="arrow" size={16} /></button><a href="#workflow" className="round-link">See how it works <span>↓</span></a></div><div className="trust-line"><span>✦</span> Built for professional review <span>·</span> Synthetic data ready</div></div><div className="landing-visual"><div className="visual-glow" /><div className="visual-card card-back"><span>monitoring</span><strong>64.5 kg</strong><small>Weight · today</small><div className="sparkline" /></div><div className="visual-card card-front"><div className="visual-card-top"><span>24 weeks</span><b>✦</b></div><div className="baby-orb"><div className="baby-shape" /></div><strong>Pregnancy<br />progress</strong><small>report review, made gentle</small><div className="week-dots"><i /><i /><i /><i /><i /></div></div><div className="floating-chip chip-one"><span>✓</span> traceable fields</div><div className="floating-chip chip-two"><Icon name="pulse" size={14} /> review mode</div></div></section><section className="landing-rail" id="workflow"><div><span>01</span><strong>Upload</strong><p>Bring a PDF or image into a private in-memory flow.</p></div><div><span>02</span><strong>Understand</strong><p>Find values with their source text still attached.</p></div><div><span>03</span><strong>Review</strong><p>Confirm what is ready for a clinician’s attention.</p></div><div className="rail-end"><span>✦</span> Support, not diagnosis</div></section><section className="landing-footnote" id="safety"><span>MaternalAI / 2026</span><p>Every screen is designed around a simple promise: make the next care conversation more informed.</p><button type="button" onClick={onEnter}>Start with a report <Icon name="arrow" size={15} /></button></section></main></div>
 }
 
 export default App
