@@ -85,7 +85,10 @@ function App() {
       setResult(data)
       setStatus(`${data.filename} processed successfully`)
     } catch (fetchError) {
-      setError(fetchError.message || 'Unable to reach the OCR service.')
+      const message = fetchError instanceof TypeError
+        ? `Cannot connect to the OCR service at ${API_BASE_URL}. Start the backend on port 8000 and try again.`
+        : (fetchError.message || 'Unable to process the report.')
+      setError(message)
       setStatus('Processing needs attention')
     } finally {
       setIsProcessing(false)
