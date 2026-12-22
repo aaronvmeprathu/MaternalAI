@@ -37,6 +37,8 @@ function App() {
   const [isExtracting, setIsExtracting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [processingResult, setProcessingResult] = useState(null)
+  const [isProcessingData, setIsProcessingData] = useState(false)
 
   const chooseFile = (file) => {
     if (!file) return
@@ -58,6 +60,7 @@ function App() {
     setFields([])
     setError('')
     setCopied(false)
+    setProcessingResult(null)
     setStatus(`${file.name} is ready to process`)
   }
 
@@ -67,6 +70,7 @@ function App() {
     setFields([])
     setError('')
     setCopied(false)
+    setProcessingResult(null)
     setStatus('Ready for a synthetic or de-identified report')
     if (inputRef.current) inputRef.current.value = ''
   }
@@ -89,6 +93,7 @@ function App() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail || 'OCR processing failed.')
       setResult(data)
+      setProcessingResult(null)
       setStatus(`${data.filename} processed successfully`)
     } catch (fetchError) {
       const message = fetchError instanceof TypeError
@@ -114,6 +119,7 @@ function App() {
       const data = await response.json()
       if (!response.ok) throw new Error(data.detail || 'Clinical extraction failed.')
       setFields(data.fields)
+      setProcessingResult(null)
       setStatus(`${data.field_count} clinical fields identified · review required`)
     } catch (fetchError) {
       setError(fetchError.message || 'Unable to extract clinical fields.')
@@ -134,6 +140,27 @@ function App() {
       : field))
   }
 
+  const processClinicalData = async () => {
+    if (!fields.length) return
+    setIsProcessingData(true)
+    setError('')
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/processing`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+      })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.detail || 'Data processing failed.')
+      setProcessingResult(data)
+      setStatus(`Data processing complete · ${data.summary.completeness_percent}% complete · review required`)
+    } catch (fetchError) {
+      setError(fetchError.message || 'Unable to process clinical data.')
+    } finally {
+      setIsProcessingData(false)
+    }
+  }
+
   const copyText = async () => {
     if (!result?.extracted_text) return
     await navigator.clipboard.writeText(result.extracted_text)
@@ -150,14 +177,14 @@ function App() {
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark">M</div><div><strong>Maternal<span>AI</span></strong><small>Care intelligence</small></div></div>
         <p className="workspace-label">Workspace</p>
-        <nav><button className="nav-item active" type="button"><Icon name="grid" />Overview</button><button className="nav-item" type="button" onClick={() => document.getElementById('reports')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="file" />Reports <span className="module-tag">Module 2</span></button></nav>
+        <nav><button className="nav-item active" type="button"><Icon name="grid" />Overview</button><button className="nav-item" type="button" onClick={() => document.getElementById('reports')?.scrollIntoView({ behavior: 'smooth' })}><Icon name="file" />Reports <span className="module-tag">Module 3</span></button></nav>
         <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><Icon name="spark" size={16} /></div><strong>Clinical review mode</strong><p>Every extracted value stays linked to its OCR source and starts unverified.</p></div><div className="profile"><div className="avatar">AI</div><div><strong>MaternalAI</strong><small>Review workspace</small></div></div></div>
       </aside>
 
       <main className="main-content">
         <header className="topbar"><div><p className="breadcrumb"><button type="button" onClick={() => setView('landing')}>MaternalAI</button> <span>/</span> Clinical review</p><h1>Pregnancy progress center <span>✦</span></h1><p className="welcome">A calm workspace for turning antenatal documents into reviewable clinical information.</p></div><div className="top-actions"><span className="live-dot">OCR online</span><div className="top-avatar">AI</div></div></header>
 
-        <section className="progress-hero"><div className="hero-copy"><span className="eyebrow">Module 2 · Clinical data extraction</span><h2>Make every detail easier to review.</h2><p>Upload a report, let MaternalAI find the clinical fields, then confirm each value against the original document.</p><div className="hero-actions"><button type="button" className="dark-button" onClick={() => document.getElementById('upload')?.scrollIntoView({ behavior: 'smooth' })}>Upload a report <Icon name="arrow" size={16} /></button><button type="button" className="quiet-button" onClick={() => document.getElementById('workflow')?.scrollIntoView({ behavior: 'smooth' })}>How it works</button></div></div><div className="fetus-art" aria-hidden="true"><div className="fetus-orb"><span>OCR</span><i /><i /><i /></div><div className="orbit orbit-one" /><div className="orbit orbit-two" /><small>review<br />with care</small></div><div className="hero-note"><span>01</span><strong>Traceable by design</strong><p>Source text travels with every extracted field.</p></div></section>
+        <section className="progress-hero"><div className="hero-copy"><span className="eyebrow">Module 3 · Data processing and validation</span><h2>Make every detail easier to review.</h2><p>Standardise units, validate formats and ranges, and flag incomplete or inconsistent data while preserving its original value.</p><div className="hero-actions"><button type="button" className="dark-button" onClick={() => document.getElementById('upload')?.scrollIntoView({ behavior: 'smooth' })}>Upload a report <Icon name="arrow" size={16} /></button><button type="button" className="quiet-button" onClick={() => document.getElementById('workflow')?.scrollIntoView({ behavior: 'smooth' })}>How it works</button></div></div><div className="fetus-art" aria-hidden="true"><div className="fetus-orb"><span>DATA</span><i /><i /><i /></div><div className="orbit orbit-one" /><div className="orbit orbit-two" /><small>validate<br />with care</small></div><div className="hero-note"><span>03</span><strong>Review before analysis</strong><p>Unusual values remain visible and require review.</p></div></section>
 
         <section className="monitor-row" aria-label="Workspace summary"><div className="mini-calendar"><div className="calendar-head"><span><Icon name="calendar" size={15} /> Timeline</span><b>Today</b></div><div className="week-row"><span>M<br /><b>12</b></span><span>T<br /><b>13</b></span><span className="selected-day">W<br /><b>14</b></span><span>T<br /><b>15</b></span><span>F<br /><b>16</b></span><span>S<br /><b>17</b></span><span>S<br /><b>18</b></span></div><p>Report review day <strong>·</strong> keep values connected to the source.</p></div><div className="monitor-card"><div><span className="card-label">Extraction progress</span><strong>{fields.length ? `${fields.filter((field) => field.verification_status === 'verified').length}/${fields.length}` : '—'}</strong><small>fields verified</small></div><div className="progress-ring"><span>{fields.length ? Math.round(fields.filter((field) => field.verification_status === 'verified').length / fields.length * 100) : 0}%</span></div></div><div className="insight-tile"><span className="tile-kicker">Today’s insight</span><strong>{result ? 'Report received' : 'A clearer review starts here'}</strong><p>{result ? `${result.page_count} page · ${result.character_count} OCR characters` : 'Use a synthetic report to explore the workflow.'}</p></div></section>
 
@@ -166,8 +193,8 @@ function App() {
 
         <section className="panel result-panel" id="reports"><div className="result-head"><div><span className="section-kicker">Step 01 · OCR output</span><h3>{result ? 'Extracted report text' : 'Your report text will appear here'}</h3></div>{result && <div className="result-actions"><span className="complete-pill"><Icon name="check" size={13} /> Complete</span><button type="button" className="copy-button" onClick={copyText}><Icon name="copy" size={14} />{copied ? 'Copied' : 'Copy text'}</button></div>}</div>{result ? <><div className="result-summary"><span>{result.page_count} {result.page_count === 1 ? 'page' : 'pages'}</span><span>{result.character_count} characters</span><span>unverified text</span><button type="button" className="extract-button" onClick={extractClinicalFields} disabled={isExtracting}>{isExtracting ? 'Finding fields…' : 'Find clinical fields'} <Icon name="arrow" size={14} /></button></div><pre className="result-box">{result.extracted_text || 'No readable text detected in the uploaded report.'}</pre></> : <div className="empty-result"><div className="empty-icon"><Icon name="file" size={20} /></div><p>OCR output will remain visible here so every extracted field can be traced back to its source.</p></div>}</section>
 
-        {fields.length > 0 && <section className="panel fields-panel"><div className="result-head"><div><span className="section-kicker">Step 02 · Clinical review</span><h3>Check the extracted fields</h3></div><span className="review-badge">{fields.filter((field) => field.value).length} found · {fields.filter((field) => !field.value).length} missing</span></div><p className="review-intro">Review, correct, and verify each value against the original report. Missing values stay blank.</p><div className="field-grid">{fields.map((field) => <article className={`field-card ${field.verification_status}`} key={field.key}><div className="field-card-top"><div><span>{field.label}</span><small>{field.source_text || 'No matching source text found'}</small></div><button type="button" className={`verify-button ${field.verification_status === 'verified' ? 'is-verified' : ''}`} onClick={() => toggleVerified(field.key)}>{field.verification_status === 'verified' ? <><Icon name="check" size={13} /> Verified</> : 'Verify'}</button></div><div className="field-input-row"><input aria-label={field.label} value={field.value || ''} placeholder="Missing · enter manually" onChange={(event) => updateField(field.key, event.target.value)} /><span>{field.unit || '—'}</span></div>{field.value && <em>{field.verification_status === 'edited' ? 'Edited · verify against source' : 'Rule match · unverified'}</em>}</article>)}</div></section>}
-        <footer>MaternalAI <span>·</span> Module 2 <span>·</span> Clinical outputs require qualified professional review</footer>
+        {fields.length > 0 && <section className="panel fields-panel"><div className="result-head"><div><span className="section-kicker">Step 02 · Clinical review</span><h3>Check the extracted fields</h3></div><div className="review-actions"><span className="review-badge">{fields.filter((field) => field.value).length} found · {fields.filter((field) => !field.value).length} missing</span><button type="button" className="extract-button" onClick={processClinicalData} disabled={isProcessingData}>{isProcessingData ? 'Validating…' : 'Validate & standardise'} <Icon name="arrow" size={14} /></button></div></div><p className="review-intro">Review, correct, and verify each value against the original report. Missing values stay blank.</p><div className="field-grid">{fields.map((field) => {const processed = processingResult?.fields.find((item) => item.key === field.key); return <article className={`field-card ${field.verification_status} ${processed?.status === 'review' ? 'review' : ''}`} key={field.key}><div className="field-card-top"><div><span>{field.label}</span><small>{field.source_text || 'No matching source text found'}</small></div><button type="button" className={`verify-button ${field.verification_status === 'verified' ? 'is-verified' : ''}`} onClick={() => toggleVerified(field.key)}>{field.verification_status === 'verified' ? <><Icon name="check" size={13} /> Verified</> : 'Verify'}</button></div><div className="field-input-row"><input aria-label={field.label} value={field.value || ''} placeholder="Missing · enter manually" onChange={(event) => updateField(field.key, event.target.value)} /><span>{processed?.unit || field.unit || '—'}</span></div>{processed?.issues?.length > 0 ? <em className="validation-issue">{processed.issues.join(' ')}</em> : field.value ? <em>{field.verification_status === 'edited' ? 'Edited · verify against source' : 'Rule match · unverified'}</em> : <em>Missing · manual value required</em>}</article>})}</div>{processingResult && <div className="processing-summary"><div><span>Completeness</span><strong>{processingResult.summary.completeness_percent}%</strong></div><p>{processingResult.summary.incomplete ? `${processingResult.summary.missing_count} missing field${processingResult.summary.missing_count === 1 ? '' : 's'} remain.` : 'No fields are missing.'}{processingResult.summary.inconsistent_values.length ? ` ${processingResult.summary.inconsistent_values.join(' ')}` : ''}</p></div>}</section>}
+        <footer>MaternalAI <span>·</span> Module 3 <span>·</span> Clinical outputs require qualified professional review</footer>
       </main>
     </div>
   )

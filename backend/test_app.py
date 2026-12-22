@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from main import app
 from app.services.ocr_service import extract_pdf_text
 from app.services.extraction_service import extract_fields
+from app.services.processing_service import process_fields
 
 client = TestClient(app)
 
@@ -72,3 +73,41 @@ def test_extraction_endpoint_accepts_ocr_text():
     assert response.status_code == 200
     assert response.json()["success"] is True
     assert response.json()["fields"][0]["value"] == "TEST-0001"
+
+
+def test_processing_flags_missing_out_of_range_and_converts_units():
+    fields = [
+        {"key": "age", "label": "Age", "value": "28", "original_value": "28", "unit": "years"},
+        {"key": "temperature", "label": "Temperature", "value": "98.6 F", "original_value": "98.6 F", "unit": "°C"},
+        {"key": "blood_pressure", "label": "Blood pressure", "value": "70/120", "original_value": "70/120", "unit": "mmHg"},
+        {"key": "fasting_blood_glucose", "label": "Fasting blood glucose", "value": None, "original_value": None, "unit": "mg/dL"},
+    ]
+
+    result = process_fields(fields)
+    processed = {field["key"]: field for field in result["fields"]}
+
+    assert processed["temperature"]["unit"] == "°C"
+    assert processed["temperature"]["numeric_value"] == 37.0
+    assert "Converted Fahrenheit to °C." in processed["temperature"]["issues"]
+    assert processed["fasting_blood_glucose"]["status"] == "missing"
+    assert result["summary"]["incomplete"] is True
+    assert "Systolic pressure must be greater than diastolic pressure." in result["summary"]["inconsistent_values"]
+
+
+def test_processing_endpoint_encodes_categorical_and_preserves_original():
+    response = client.post("/api/processing", json={
+        "fields": [
+            {
+                "key": "urine_protein",
+                "label": "Urine protein",
+                "value": "++",
+                "original_value": "++",
+                "unit": None,
+                "confidence": "rule_match",
+                "verification_status": "verified",
+            }
+        ]
+    })
+
+    assert response.status_code == 200
+    assert response.json()["fields"][0]["categorical_value"] == 2

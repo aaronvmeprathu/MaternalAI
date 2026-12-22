@@ -57,6 +57,7 @@ def extract_fields(extracted_text: str) -> dict[str, object]:
             "key": rule.key,
             "label": rule.label,
             "value": value,
+            "original_value": value,
             "unit": rule.unit,
             "source_text": _source_line(extracted_text, match).strip(),
             "confidence": "rule_match",

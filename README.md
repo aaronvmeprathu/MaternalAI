@@ -37,6 +37,10 @@ Successful responses include `success`, `filename`, `page_count`, `character_cou
 
 `POST /api/extraction` accepts `{ "extracted_text": "..." }` and returns supported clinical fields with their value, unit, source text, rule-match status, and verification status. Missing fields remain empty and are never invented.
 
+## Module 3 API
+
+`POST /api/processing` accepts extracted fields and an optional `record_id`. It preserves original values, applies unit and numeric standardisation, encodes supported categorical urine values, checks configurable ranges, detects missing/incomplete data and flags duplicate or inconsistent values for review. Unusual values are never deleted or silently corrected.
+
 ## Tests
 
 ```powershell

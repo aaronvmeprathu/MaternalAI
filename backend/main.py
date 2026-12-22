@@ -2,9 +2,10 @@ import os
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.ocr import OCRResponse
-from app.schemas.extraction import ExtractionRequest, ExtractionResponse
+from app.schemas.extraction import ExtractionRequest, ExtractionResponse, ProcessingRequest, ProcessingResponse
 from app.services.extraction_service import extract_fields
 from app.services.ocr_service import OCRValidationError, process_report
+from app.services.processing_service import process_fields
 
 app = FastAPI(
     title="MaternalAI OCR API",
@@ -60,6 +61,12 @@ async def ocr_report(file: UploadFile = File(...)) -> OCRResponse:
 @app.post("/api/extraction", response_model=ExtractionResponse)
 def extract_report(request: ExtractionRequest) -> ExtractionResponse:
     return ExtractionResponse(**extract_fields(request.extracted_text))
+
+
+@app.post("/api/processing", response_model=ProcessingResponse)
+def process_clinical_data(request: ProcessingRequest) -> ProcessingResponse:
+    fields = [field.model_dump() for field in request.fields]
+    return ProcessingResponse(**process_fields(fields, request.record_id))
 
 
 @app.post("/upload", response_model=OCRResponse, include_in_schema=False)

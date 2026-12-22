@@ -37,6 +37,12 @@ def extract_image_text(image: Image.Image) -> str:
     oriented = ImageOps.exif_transpose(image).convert("RGB")
     try:
         return pytesseract.image_to_string(oriented, lang="eng", config="--psm 6").strip()
+    except pytesseract.TesseractNotFoundError as exc:
+        raise OCRValidationError(
+            "Tesseract OCR is not available. Install Tesseract or set TESSERACT_CMD to its executable path."
+        ) from exc
+    except Exception as exc:
+        raise OCRValidationError("Unable to run OCR on the uploaded report.") from exc
     finally:
         oriented.close()
 
