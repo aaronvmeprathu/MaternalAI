@@ -2,13 +2,32 @@
 
 **Audit date:** 2026-12-22  
 **Status:** Read-only audit; no model trained and no source CSV modified  
-**Overall decision:** **NO-GO for training or prediction integration until the blocking items below are resolved. Conditional GO for a non-clinical benchmark that reproduces the source's expert-assigned High/Mid/Low labels. NO-GO for claiming prediction of pregnancy complications or clinical deployment.**
+**Current decision:** **GO for reproducible, non-clinical benchmark training that reproduces the source's existing High/Mid/Low labels. NO-GO for clinical diagnosis, prediction of specific pregnancy complications, or clinical deployment.**
+
+## Target-label contract
+
+MaternalAI Module 4 will perform dataset-based benchmark classification of the
+existing `Low`, `Mid`, and `High` labels in `Mathernal_Risk.csv`. These are the
+original dataset labels; they are not independently clinically validated.
+Accuracy, precision, recall, F1, ROC-AUC, and all other metrics must be
+interpreted as benchmark label-reproduction performance only. They must not be
+described as clinical accuracy, diagnosis, or prediction of a specific
+pregnancy complication.
 
 ## 1. Scope and handling
 
 The primary file audited was `C:\Users\aaron\Downloads\dataset\Mathernal_Risk.csv`. The audit read its header and computed aggregate statistics only. It did not print patient-level rows or identifier values, modify the CSV, copy it into the repository, or train a model.
 
 The file contains columns named `Patient ID` and `Name`. Treat both as potentially identifying data: do not commit or share the raw file. They must not be model features. The public dataset license does not remove privacy, consent, or institutional data-handling obligations.
+
+### Reproducible audit tooling
+
+The read-only audit runner is `backend/tools/audit_maternal_risk.py`. It accepts
+the source CSV and an optional output directory. With an output directory it
+writes `audit_report.json`, the historical published-rule `exclusions.csv`, the
+project-defined `integrity_exclusions.csv`, `all_exclusions.csv`, and a derived
+`cleaned_model_matrix.csv`; it never modifies the source file. The derived
+matrix excludes `Patient ID` and `Name`.
 
 ## 2. Provenance and schema comparison
 
@@ -34,8 +53,8 @@ All columns had zero blank/NA-like values in the local CSV. Numeric fields parse
 | `Systolic Blood Pressure(mm Hg)` | Integer-like | Feature | 90–169 mmHg |
 | `Diastolic Blood Pressure(mm Hg)` | Integer-like | Feature | 9–142 mmHg |
 | `BMI(kg/m 2)` | Numeric | Feature | 14.9–27.9 kg/m² |
-| `Blood Glucose(HbA1c)` | Integer-like | Feature | 30–50; unit unresolved |
-| `Blood Glucose(Fasting hour-mg/dl)` | Numeric | Feature | 3.5–8.9; unit unresolved |
+| `Blood Glucose(HbA1c)` | Integer-like | Feature | 30–50 IFCC mmol/mol; convert to NGSP % |
+| `Blood Glucose(Fasting hour-mg/dl)` | Numeric | Feature | 3.5–8.9 mmol/L; convert to mg/dL |
 | `Status` | Categorical text | Target | `high risk`, `mid risk`, `low risk` |
 
 ### Missing values, duplicates, and class counts
@@ -46,6 +65,7 @@ All columns had zero blank/NA-like values in the local CSV. Numeric fields parse
 - Distinct clinical feature profiles: **6,102**; one profile is repeated once. The repeated profile has no conflicting target label.
 - Raw target counts: High **2,059 (33.74%)**; Mid **2,043 (33.48%)**; Low **2,001 (32.79%)**.
 - Counts after the documented exclusions: High **2,016 (33.28%)**; Mid **2,043 (33.72%)**; Low **1,999 (33.00%)**.
+- Counts after the additional project integrity exclusions: High **1,997**; Mid **2,043**; Low **1,999**; total retained **6,039**.
 
 The local CSV has no facility or collection-time column. Its unique IDs do not establish whether independent sites or time periods are represented in a way that can be split for external validation.
 
@@ -65,6 +85,15 @@ The article reports removing 45 implausible samples from the original 6,103 [2].
 Applying those rules to an in-memory read of the local CSV reproduces the paper's cleaned class counts exactly. The original file was not changed. Any future cleaning must create a separate derived dataset and record each excluded row's reason; it must not silently overwrite or delete the source.
 
 These are the paper's dataset-cleaning rules, not new clinical thresholds for MaternalAI.
+
+### Project-defined integrity exclusions
+
+The audit found 19 additional records where systolic blood pressure was less
+than or equal to diastolic blood pressure. These records are excluded under the
+separate reason code `INVALID_BP_ORDER`. MaternalAI does not swap, impute, or
+silently correct either value. The original 45 published exclusions remain
+unchanged and are reported separately. The final derived dataset therefore has
+64 total exclusions: 45 published plus 19 project-defined integrity exclusions.
 
 ## 4. `Status` label meaning and origin
 
@@ -88,7 +117,7 @@ There is no separate dictionary file in the local folder or in the Mendeley reco
 - Local values: 3.5–8.9.
 - The article's feature specification tables describe fasting glucose as **mmol/L**, with a range of 3.5–8.9; another table/feature-importance text labels fasting glucose **mg/dL** [2].
 
-The header and some article text conflict with the values and other source tables. The unit cannot be safely resolved from the CSV alone. Do not convert or train on this feature until the source author/provider or an authoritative corrected data dictionary confirms the unit.
+The header and some article text conflict with the values and other source tables. For this India-focused project, the approved interpretation is mmol/L, converted explicitly to the canonical mg/dL model unit. The original header and raw value are retained as provenance.
 
 ### HbA1c
 
@@ -96,7 +125,7 @@ The header and some article text conflict with the values and other source table
 - Local values: 30–50.
 - The article's feature-specification tables describe HbA1c as **mmol/mol** (30–50) and give an approximate percentage equivalence; other article tables label the feature as **%** [2].
 
-This is an internal documentation conflict. A separate original dictionary was not available to resolve it. Treat HbA1c units as **unverified** until confirmed by the data provider. HbA1c is not the same measurement as haemoglobin concentration in g/dL; MaternalAI's existing haemoglobin field must not be substituted.
+This is an internal documentation conflict. For this India-focused project, the approved interpretation is IFCC mmol/mol, converted explicitly to NGSP %. HbA1c is not the same measurement as haemoglobin concentration in g/dL; MaternalAI's existing haemoglobin field must not be substituted.
 
 ## 6. Mapping to MaternalAI extraction and validation
 
@@ -110,8 +139,8 @@ The current extraction rules are in [`extraction_service.py`](../backend/app/ser
 | `Systolic Blood Pressure(mm Hg)` | mmHg | `blood_pressure` as a combined `systolic/diastolic` string | Split the verified pair into the two dataset features in a typed model-input adapter. Do not use the combined string as one numeric feature. |
 | `Diastolic Blood Pressure(mm Hg)` | mmHg | `blood_pressure` as a combined `systolic/diastolic` string | Same mapping as systolic; preserve source and unit while splitting. |
 | `BMI(kg/m 2)` | kg/m² | None | Missing feature. Add explicit BMI extraction. Do not infer BMI from weight alone; deriving it requires reliable height and weight measured in a compatible context. |
-| `Blood Glucose(HbA1c)` | Unresolved: paper says mmol/mol in some tables and % in others | `haemoglobin` is g/dL | Missing, distinct analyte. Add a separate HbA1c field only after units are authoritatively confirmed. Never map total haemoglobin to HbA1c. |
-| `Blood Glucose(Fasting hour-mg/dl)` | Unresolved: file header says mg/dL; other paper tables say mmol/L | `fasting_blood_glucose` (mg/dL) | Field exists, but units conflict. Do not map/convert until the source unit is resolved and a single canonical unit is selected. |
+| `Blood Glucose(HbA1c)` | IFCC mmol/mol in the approved interpretation | `haemoglobin` is g/dL | Separate HbA1c field; convert to NGSP % and never map total haemoglobin to HbA1c. |
+| `Blood Glucose(Fasting hour-mg/dl)` | mmol/L in the approved interpretation; header conflicts | `fasting_blood_glucose` (mg/dL) | Convert explicitly to mg/dL and retain the original header/value in the preprocessing trace. |
 | `Status` | Expert-assigned category | None | Training target only; never an inference feature. |
 | `Patient ID`, `Name` | Identifiers | Not required for prediction | Exclude from all model features and API payloads. Keep any temporary linkage/grouping material outside the model matrix and access-controlled. |
 
@@ -119,8 +148,8 @@ MaternalAI also extracts gestational age, urine protein, urine glucose, weight, 
 
 ## 7. Recommended preprocessing and evaluation
 
-1. Resolve the two glucose-unit conflicts and obtain the risk-label rubric before training. If the source cannot resolve them, exclude the affected features only with a documented, approved change to the task—not by guessing.
-2. Produce a separate cleaned copy using only the published 45-record rules. Preserve the original file and a row-level exclusion-reason log in a suitably protected local workspace.
+1. Use the approved explicit conversions: IFCC HbA1c mmol/mol to NGSP %, and fasting glucose mmol/L to mg/dL. Do not derive labels from feature thresholds.
+2. Produce a separate cleaned copy using the published 45-record rules plus the documented `INVALID_BP_ORDER` integrity rule. Preserve the original file and separate row-level exclusion-reason logs in a suitably protected local workspace.
 3. Remove `Name` and `Patient ID` from the model matrix. Audit any repeated people/measurements; the local IDs are unique, but the file lacks site and time metadata, so site/time leakage cannot be audited.
 4. Keep the one repeated clinical feature profile together in a single split. Normalize/validate the target categories; do not derive labels from feature thresholds.
 5. Split the cleaned records before fitting preprocessing. Fit imputers, scalers, encoders, feature selection, and any resampling only on training folds. The CSV itself has no missing values, so do not add imputation without a justified deployment need.
@@ -128,21 +157,32 @@ MaternalAI also extracts gestational age, urine protein, urine glucose, weight, 
 7. Since the CSV has no site or time field, do not claim external or temporal validation. Any estimate from a random holdout is internal label-reproduction performance only.
 8. For eventual integration, require all dataset predictors to be present, extracted, and verified. Keep feature mapping and unit conversions in the same versioned preprocessing pipeline used for training and inference; otherwise withhold the prediction.
 
-## 8. Go/no-go decision
+## 8. Historical audit decision and current status
 
-### Current decision: **NO-GO to train or integrate now**
+### Historical audit decision: **NO-GO to train or integrate at that time**
 
 Blocking items:
 
-1. Fasting glucose unit is contradictory between the file header and source documentation.
-2. HbA1c unit is contradictory across the source article; no separate authoritative dictionary was found.
-3. The precise clinical rubric and reproducible process for assigning `Status` are not specified in the documentation reviewed.
+1. Fasting glucose unit was contradictory between the file header and source documentation.
+2. HbA1c unit was contradictory across the source article; no separate authoritative dictionary was found.
+3. The precise clinical rubric and reproducible process for assigning `Status` was not specified in the documentation reviewed.
 4. The raw file contains identifier columns that must be kept out of modeling and protected from publication.
 5. MaternalAI lacks direct extraction for BMI and HbA1c and needs Fahrenheit/heart-rate alias support; systolic/diastolic must be split.
 
+### Current technical status
+
+The project has approved explicit unit interpretations for this India-focused
+benchmark, implemented the conversions, excluded identifiers, and prepared
+deterministic leakage-safe partitions. Identical clinical profiles with
+conflicting labels now fail safely. The remaining limitation is clinical, not
+technical: the source labels are not independently clinically validated, so the
+model remains benchmark-only and must not be integrated as a clinical predictor.
+The current derived partition contains 6,039 rows after 45 published and 19
+integrity exclusions.
+
 ### Conditional future use
 
-If the source author confirms the units and label rubric, and identifiers are excluded, the dataset can be considered for an **academic, non-clinical classifier that reproduces the source's expert-assigned High/Mid/Low categories**. It does not support claims about predicting specific pregnancy complications or clinical deployment. This audit did not train or evaluate a model.
+The approved use is an **academic, non-clinical classifier that reproduces the source's existing High/Mid/Low categories**. It does not support claims about predicting specific pregnancy complications or clinical deployment. This audit did not train or evaluate a model.
 
 ## Sources
 

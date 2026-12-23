@@ -1,11 +1,13 @@
 # MaternalAI
 
-This workspace contains Modules 1 and 2 of MaternalAI: antenatal report upload/OCR and rule-based clinical data extraction.
+This workspace contains Modules 1–4 of MaternalAI: antenatal report upload/OCR, rule-based clinical data extraction, clinical data processing, and a read-only dataset audit workflow.
 
 ## Structure
 
 - `frontend/` - React app with file upload UI
 - `backend/` - FastAPI OCR API and modular OCR service
+- `backend/tools/` - read-only dataset audit and derived-data tooling
+- `docs/` - module documentation and dataset audit decisions
 
 ## Run locally
 
@@ -49,3 +51,17 @@ cd backend
 python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
+
+## Module 4 dataset audit
+
+The audit tool never modifies the source CSV. It can optionally write a JSON
+report, an exclusion-reason log, and a derived model matrix with identifier
+columns excluded:
+
+```powershell
+cd backend
+python -m tools.audit_maternal_risk C:\path\to\Mathernal_Risk.csv --output-dir ..\work\module4-audit
+```
+
+The derived matrix is not approved for model training until the blocking items
+in `docs/module4-dataset-audit.md` are resolved.
