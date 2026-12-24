@@ -3,9 +3,23 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from app.schemas.ocr import OCRResponse
 from app.schemas.extraction import ExtractionRequest, ExtractionResponse, ProcessingRequest, ProcessingResponse
+from app.schemas.benchmark import BenchmarkExplainResponse, BenchmarkPredictRequest, BenchmarkPredictResponse
 from app.services.extraction_service import extract_fields
 from app.services.ocr_service import OCRValidationError, process_report
 from app.services.processing_service import process_fields
+from app.services.benchmark_inference_service import (
+    BenchmarkArtifactError,
+    BenchmarkInferenceError,
+    explain_benchmark,
+    configured_model_path,
+    load_compatible_model,
+    predict_benchmark,
+)
+from app.db.config import create_database_engine, database_url
+from app.db.session import check_database_connection
+from app.api.auth import router as auth_router
+from app.api.admin import router as admin_router
+from app.api.patients import router as patients_router
 
 app = FastAPI(
     title="MaternalAI OCR API",
@@ -27,6 +41,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router)
+app.include_router(admin_router)
+app.include_router(patients_router)
+
+
+@app.on_event("startup")
+async def validate_configured_benchmark_artifact() -> None:
+    """Validate the configured artifact when benchmark inference is enabled."""
+    if os.getenv("MATERNALAI_MODEL_PATH"):
+        load_compatible_model(configured_model_path())
+
 @app.get("/")
 def home():
     return {
@@ -38,6 +63,21 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/health/db")
+def database_health():
+    """Report database connectivity without exposing the configured URL."""
+    configured = database_url(required=False)
+    if not configured:
+        return {"status": "not_configured"}
+    engine = create_database_engine(configured)
+    try:
+        if not check_database_connection(engine):
+            raise HTTPException(status_code=503, detail="Database is unavailable.")
+        return {"status": "ok"}
+    finally:
+        engine.dispose()
 
 
 async def _process_upload(file: UploadFile) -> OCRResponse:
@@ -67,6 +107,26 @@ def extract_report(request: ExtractionRequest) -> ExtractionResponse:
 def process_clinical_data(request: ProcessingRequest) -> ProcessingResponse:
     fields = [field.model_dump() for field in request.fields]
     return ProcessingResponse(**process_fields(fields, request.record_id))
+
+
+@app.post("/api/benchmark/predict", response_model=BenchmarkPredictResponse)
+def benchmark_predict(request: BenchmarkPredictRequest) -> BenchmarkPredictResponse:
+    try:
+        return BenchmarkPredictResponse(**predict_benchmark(request.features, request.units))
+    except BenchmarkInferenceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except BenchmarkArtifactError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@app.post("/api/benchmark/explain", response_model=BenchmarkExplainResponse)
+def benchmark_explain(request: BenchmarkPredictRequest) -> BenchmarkExplainResponse:
+    try:
+        return BenchmarkExplainResponse(**explain_benchmark(request.features, request.units))
+    except BenchmarkInferenceError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except BenchmarkArtifactError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/upload", response_model=OCRResponse, include_in_schema=False)
