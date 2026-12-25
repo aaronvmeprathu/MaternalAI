@@ -20,6 +20,7 @@ from app.db.session import check_database_connection
 from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
 from app.api.patients import router as patients_router
+from app.api.reports import router as reports_router
 
 app = FastAPI(
     title="MaternalAI OCR API",
@@ -44,6 +45,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(patients_router)
+app.include_router(reports_router)
 
 
 @app.on_event("startup")
