@@ -69,11 +69,23 @@ class BenchmarkArtifactError(RuntimeError):
     """Raised when the configured model artifact is unavailable or incompatible."""
 
 
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "maternal-risk-v1" / "random_forest.joblib"
+
+
 def configured_model_path() -> Path:
+    """Return the project-relative approved model path, or an explicit override.
+
+    Relative overrides are anchored to the backend directory so behavior does
+    not depend on the process working directory.
+    """
     configured = os.getenv(MODEL_PATH_ENV)
     if not configured:
-        raise BenchmarkArtifactError(f"{MODEL_PATH_ENV} is not configured.")
-    return Path(configured)
+        return DEFAULT_MODEL_PATH
+    path = Path(configured).expanduser()
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    return path.resolve()
 
 
 def load_compatible_model(model_path: Path | None = None):

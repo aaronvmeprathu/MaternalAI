@@ -11,8 +11,8 @@ MAX_FILE_SIZE = 15 * 1024 * 1024
 MAX_PDF_PAGES = 10
 PDF_DPI = 220
 
-TESSERACT_PATH = os.getenv("TESSERACT_CMD") or r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-if os.path.exists(TESSERACT_PATH):
+TESSERACT_PATH = os.getenv("TESSERACT_CMD")
+if TESSERACT_PATH:
     pytesseract.pytesseract.tesseract_cmd = TESSERACT_PATH
 
 

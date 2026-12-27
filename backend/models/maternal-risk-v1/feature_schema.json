@@ -1,0 +1,39 @@
+{
+  "features": [
+    "age",
+    "temperature",
+    "pulse",
+    "systolic_blood_pressure",
+    "diastolic_blood_pressure",
+    "bmi",
+    "hba1c",
+    "fasting_blood_glucose"
+  ],
+  "preprocessing": {
+    "canonical_features": [
+      "age",
+      "temperature",
+      "pulse",
+      "systolic_blood_pressure",
+      "diastolic_blood_pressure",
+      "bmi",
+      "hba1c",
+      "fasting_blood_glucose"
+    ],
+    "temperature_conversion": "Fahrenheit to Celsius",
+    "withheld_features": [],
+    "training_ready": true,
+    "benchmark_only": true,
+    "clinical_use_allowed": false,
+    "blocking_reasons": [],
+    "limitations": [
+      "The source labels are not independently clinically validated.",
+      "Performance is benchmark label-reproduction performance only."
+    ],
+    "conversions": {
+      "temperature": "Fahrenheit to Celsius",
+      "hba1c": "IFCC mmol/mol to NGSP %",
+      "fasting_blood_glucose": "mmol/L to mg/dL"
+    }
+  }
+}

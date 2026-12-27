@@ -55,8 +55,9 @@ app.include_router(predictions_router)
 @app.on_event("startup")
 async def validate_configured_benchmark_artifact() -> None:
     """Validate the configured artifact when benchmark inference is enabled."""
-    if os.getenv("MATERNALAI_MODEL_PATH"):
-        load_compatible_model(configured_model_path())
+    model_path = configured_model_path()
+    if os.getenv("MATERNALAI_MODEL_PATH") or model_path.is_file():
+        load_compatible_model(model_path)
 
 @app.get("/")
 def home():

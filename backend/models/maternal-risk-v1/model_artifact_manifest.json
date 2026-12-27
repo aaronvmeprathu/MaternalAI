@@ -1,0 +1,20 @@
+{
+  "artifact_name": "maternalai-approved-random-forest-season1",
+  "model_file": "random_forest.joblib",
+  "sha256": "4DA208AE19E67C6713DE258F207A13C8439CC0B45F53F8CD3BDBAABECF3FA12D",
+  "features": ["age", "temperature", "pulse", "systolic_blood_pressure", "diastolic_blood_pressure", "bmi", "hba1c", "fasting_blood_glucose"],
+  "training": {
+    "python": "3.13.0",
+    "scikit_learn": "1.6.1",
+    "joblib": "1.4.2",
+    "seed": 42,
+    "partitions": {"train": 4227, "validation": 906, "test": 906}
+  },
+  "dataset": {
+    "filename": "Mathernal_Risk.csv",
+    "sha256": "2D5B35AF3C401329CE3DFD8EF0FB48057F66570E7BAE24F6F40C970CB012AE0B",
+    "redistributed": false
+  },
+  "clinical_use_allowed": false,
+  "note": "Metadata identifies the approved artifact; the fitted model binary is intentionally excluded from Git pending privacy and redistribution assessment."
+}

@@ -109,7 +109,7 @@ def test_persisted_prediction_and_shap_api(clinical_record_api, tmp_path, monkey
         clear_overrides(app)
 
 
-def test_status_roles_archive_and_safe_artifact_error(clinical_record_api, monkeypatch):
+def test_status_roles_archive_and_safe_artifact_error(clinical_record_api, monkeypatch, tmp_path):
     context = clinical_record_api
     session, _, users, _ = context
     report, record, _ = finalized_fixture(context)
@@ -124,7 +124,7 @@ def test_status_roles_archive_and_safe_artifact_error(clinical_record_api, monke
         assert client.post(f"/api/clinical-records/{record.id}/predictions", json={}).status_code == 422
         record.status = "finalized"
         session.commit()
-        monkeypatch.delenv("MATERNALAI_MODEL_PATH", raising=False)
+        monkeypatch.setenv("MATERNALAI_MODEL_PATH", str(tmp_path / "missing-approved-model.joblib"))
         unavailable = client.post(f"/api/clinical-records/{record.id}/predictions", json={})
         assert unavailable.status_code == 503 and "path" not in unavailable.text.lower()
         for role, expected in (("admin", 403), ("reviewer", 403), ("other", 404)):

@@ -12,6 +12,8 @@ from app.services.benchmark_inference_service import (
     BenchmarkInferenceError,
     MODEL_FEATURES,
     predict_benchmark,
+    configured_model_path,
+    DEFAULT_MODEL_PATH,
 )
 from app.services.clinical_review_service import apply_human_correction, create_review_state
 
@@ -62,6 +64,21 @@ def write_model(tmp_path):
     (tmp_path / "feature_schema.json").write_text(json.dumps({"features": list(MODEL_FEATURES)}), encoding="utf-8")
     return path
 
+
+
+def test_default_model_path_is_project_relative_and_independent_of_cwd(tmp_path, monkeypatch):
+    monkeypatch.delenv("MATERNALAI_MODEL_PATH", raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    assert configured_model_path() == DEFAULT_MODEL_PATH
+    assert DEFAULT_MODEL_PATH.parts[-3:] == ("models", "maternal-risk-v1", "random_forest.joblib")
+
+
+def test_relative_model_override_is_anchored_to_backend(monkeypatch):
+    monkeypatch.setenv("MATERNALAI_MODEL_PATH", "models/custom/random_forest.joblib")
+
+    assert configured_model_path().is_absolute()
+    assert configured_model_path().as_posix().endswith("/backend/models/custom/random_forest.joblib")
 
 def test_valid_prediction_and_reversed_input_order(tmp_path):
     model_path = write_model(tmp_path)

@@ -1,9 +1,54 @@
-backend/.venv/
-backend/__pycache__/
-backend/.pytest_cache/
-backend/.env
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+ENV/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Database and private clinical data
+backend/backups/
+backend/models/**/*.joblib
+backend/models/**/*.pkl
+backend/models/**/*.pickle
+backend/data/
+data/
+private/
+reports-storage/
+.local-run/
+*.dump
+*.sqlite
+*.sqlite3
+*.db
+
+# Dataset-derived or individual outputs
+work/
+outputs/
+**/split_assignments.csv
+**/cleaned_model_matrix.csv
+**/individual_explanations.json
+**/shap_global_and_individual.json
+
+# Frontend and generated output
+node_modules/
 frontend/node_modules/
 frontend/dist/
-frontend/.env
-*.pyc
+coverage/
+playwright-report/
+test-results/
+verification/evidence/
+verification/playwright-results/
+
+# Editor and OS
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/

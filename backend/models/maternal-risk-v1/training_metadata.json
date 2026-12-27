@@ -1,0 +1,13 @@
+{
+  "created_utc": "2026-12-23T18:50:17.188850+00:00",
+  "python": "3.13.0",
+  "scikit_learn": "1.6.1",
+  "joblib": "1.4.2",
+  "source_modified": false,
+  "source_filename": "Mathernal_Risk.csv",
+  "partition_counts": {
+    "train": 4227,
+    "validation": 906,
+    "test": 906
+  }
+}

@@ -16,7 +16,7 @@ pregnancy complication.
 
 ## 1. Scope and handling
 
-The primary file audited was `C:\Users\aaron\Downloads\dataset\Mathernal_Risk.csv`. The audit read its header and computed aggregate statistics only. It did not print patient-level rows or identifier values, modify the CSV, copy it into the repository, or train a model.
+The primary source was the locally authorized `Mathernal_Risk.csv` file obtained from the publisher. The audit read its schema and computed aggregate statistics; it did not publish patient-level rows or identifier values, modify the source CSV, or copy it into the repository. Its observed SHA256 was `2D5B35AF3C401329CE3DFD8EF0FB48057F66570E7BAE24F6F40C970CB012AE0B`.
 
 The file contains columns named `Patient ID` and `Name`. Treat both as potentially identifying data: do not commit or share the raw file. They must not be model features. The public dataset license does not remove privacy, consent, or institutional data-handling obligations.
 
@@ -33,7 +33,7 @@ matrix excludes `Patient ID` and `Name`.
 
 The Mendeley Data record identifies the file `Mathernal_Risk.csv`, describes more than 6,000 maternal health records from Bangladesh, and lists a CC BY 4.0 license [1]. The associated 2026 data article describes 6,103 initial records from nine facilities in Bangladesh, eight clinical features, two identifier columns, and a three-class `Risk_Level` target [2].
 
-The local file has 6,103 rows and 11 columns. Its schema and observed aggregate ranges are consistent with the article's raw dataset description. Its target counts after applying the article's cleaning rules also exactly match the published cleaned counts. This is strong consistency evidence, but it is not a byte-for-byte provenance check (no file hash comparison was made).
+The local file has 6,103 rows and 11 columns. Its schema and observed aggregate ranges are consistent with the article's raw dataset description. Its target counts after applying the article's cleaning rules also exactly match the published cleaned counts. This is strong consistency evidence. The locally audited file hash is recorded above; it identifies that local copy but does not independently prove publisher provenance.
 
 The article describes the cleaned data as 6,058 records. Its Mendeley record lists one CSV and does not provide a separate data dictionary. The paper's feature tables therefore serve as the available variable documentation; those tables contain unit inconsistencies described in section 5.
 
