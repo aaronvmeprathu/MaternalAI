@@ -11,6 +11,8 @@ RANGES = {
     "haemoglobin": (2.0, 25.0, "g/dL"),
     "fasting_blood_glucose": (20.0, 600.0, "mg/dL"),
     "weight": (20.0, 300.0, "kg"),
+    "bmi": (10.0, 80.0, "kg/m²"),
+    "hba1c": (3.0, 20.0, "%"),
 }
 
 CATEGORICAL_STATES = {
@@ -137,6 +139,32 @@ def process_fields(fields: list[dict], record_id: str | None = None) -> dict:
                     issues.append("Systolic and diastolic values are inconsistent.")
                 if not 50 <= systolic <= 250 or not 30 <= diastolic <= 150:
                     issues.append("Blood pressure is outside the configurable review range.")
+        elif key in {"bmi", "hba1c"}:
+            # These fields require an explicit recognized unit and a complete
+            # numeric token. Never interpret haemoglobin or a unitless number
+            # as HbA1c, or derive BMI from weight.
+            token = re.sub(r"\s+", "", str(unit or "").lower())
+            if not re.fullmatch(r"\d{1,3}(?:\.\d+)?", current):
+                issues.append("Value is not in numeric format.")
+            elif key == "bmi" and token not in {"kg/m2", "kg/m²"}:
+                issues.append("BMI unit is ambiguous or unsupported.")
+            elif key == "hba1c" and token not in {"%", "percent", "mmol/mol"}:
+                issues.append("HbA1c unit is ambiguous or unsupported.")
+            else:
+                numeric_value = float(current)
+                if key == "hba1c" and token == "mmol/mol":
+                    if not 20.0 <= numeric_value <= 200.0:
+                        issues.append("HbA1c IFCC value is outside the supported range.")
+                    else:
+                        numeric_value = round((0.09148 * numeric_value) + 2.152, 2)
+                        issues.append("Converted HbA1c IFCC mmol/mol to NGSP %.")
+                if not any(not issue.startswith("Converted ") for issue in issues):
+                    lower, upper, canonical_unit = RANGES[key]
+                    if not lower <= numeric_value <= upper:
+                        issues.append("Value is outside the configurable review range.")
+                    unit = canonical_unit
+            if any(not issue.startswith("Converted ") for issue in issues):
+                numeric_value = None
         elif categorical_value is not None:
             numeric_value = float(categorical_value)
         else:

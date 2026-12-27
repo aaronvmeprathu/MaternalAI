@@ -33,6 +33,8 @@ class User(TimestampMixin, Base):
     reports: Mapped[list["MedicalReport"]] = relationship(back_populates="uploaded_by")
     audit_logs: Mapped[list["AuditLog"]] = relationship(back_populates="actor")
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user", cascade="all, delete-orphan")
+    lifecycle_events: Mapped[list["ClinicalRecordLifecycleEvent"]] = relationship(back_populates="actor")
+    verification_events: Mapped[list["ClinicalValueVerificationEvent"]] = relationship(back_populates="actor")
 
 
 class Role(Base):
@@ -127,6 +129,8 @@ class ClinicalRecord(Base):
         UniqueConstraint("report_id", "version", name="uq_clinical_record_report_version"),
         Index("ix_clinical_records_report_version", "report_id", "version"),
         CheckConstraint("version > 0", name="ck_clinical_record_version_positive"),
+        CheckConstraint("revision > 0", name="ck_clinical_record_revision_positive"),
+        CheckConstraint("status IN ('draft', 'in_review', 'reviewed', 'finalized')", name="ck_clinical_record_status_valid"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     report_id: Mapped[str] = mapped_column(ForeignKey("medical_reports.id", ondelete="CASCADE"), nullable=False)
@@ -135,16 +139,24 @@ class ClinicalRecord(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
     reviewed_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finalized_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     report: Mapped[MedicalReport] = relationship(back_populates="clinical_records")
     source_ocr_result: Mapped[OCRResult | None] = relationship(back_populates="clinical_records", foreign_keys=[source_ocr_result_id])
     values: Mapped[list["ClinicalValue"]] = relationship(back_populates="clinical_record", cascade="all, delete-orphan")
     predictions: Mapped[list["BenchmarkPrediction"]] = relationship(back_populates="clinical_record", cascade="all, delete-orphan")
+    lifecycle_events: Mapped[list["ClinicalRecordLifecycleEvent"]] = relationship(back_populates="clinical_record", cascade="all, delete-orphan")
 
 
 class ClinicalValue(Base):
     __tablename__ = "clinical_values"
-    __table_args__ = (UniqueConstraint("clinical_record_id", "field_key", name="uq_clinical_value_record_field"),)
+    __table_args__ = (
+        UniqueConstraint("clinical_record_id", "field_key", name="uq_clinical_value_record_field"),
+        CheckConstraint("verification_status IN ('unverified', 'verified_original', 'corrected', 'verified_corrected', 'missing', 'verified_missing', 'invalid_or_unresolved')", name="ck_clinical_value_verification_status_valid"),
+    )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     clinical_record_id: Mapped[str] = mapped_column(ForeignKey("clinical_records.id", ondelete="CASCADE"), nullable=False)
     field_key: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -159,8 +171,11 @@ class ClinicalValue(Base):
     source_text: Mapped[str | None] = mapped_column(Text)
     extraction_confidence: Mapped[str | None] = mapped_column(String(32))
     verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="unverified")
+    verified_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     clinical_record: Mapped[ClinicalRecord] = relationship(back_populates="values")
     correction_events: Mapped[list["CorrectionEvent"]] = relationship(back_populates="clinical_value", cascade="all, delete-orphan")
+    verification_events: Mapped[list["ClinicalValueVerificationEvent"]] = relationship(back_populates="clinical_value", cascade="all, delete-orphan")
 
 
 class CorrectionEvent(Base):
@@ -175,6 +190,37 @@ class CorrectionEvent(Base):
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     clinical_value: Mapped[ClinicalValue] = relationship(back_populates="correction_events")
+
+
+class ClinicalRecordLifecycleEvent(Base):
+    __tablename__ = "clinical_record_lifecycle_events"
+    __table_args__ = (
+        Index("ix_clinical_record_lifecycle_record_created", "clinical_record_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    clinical_record_id: Mapped[str] = mapped_column(ForeignKey("clinical_records.id", ondelete="CASCADE"), nullable=False)
+    actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(32))
+    new_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    clinical_record: Mapped[ClinicalRecord] = relationship(back_populates="lifecycle_events")
+    actor: Mapped[User] = relationship(back_populates="lifecycle_events")
+
+
+class ClinicalValueVerificationEvent(Base):
+    __tablename__ = "clinical_value_verification_events"
+    __table_args__ = (
+        Index("ix_clinical_value_verification_value_created", "clinical_value_id", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    clinical_value_id: Mapped[str] = mapped_column(ForeignKey("clinical_values.id", ondelete="CASCADE"), nullable=False)
+    actor_user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    previous_status: Mapped[str | None] = mapped_column(String(32))
+    new_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    clinical_value: Mapped[ClinicalValue] = relationship(back_populates="verification_events")
+    actor: Mapped[User] = relationship(back_populates="verification_events")
 
 
 class BenchmarkPrediction(Base):

@@ -21,6 +21,8 @@ from app.api.auth import router as auth_router
 from app.api.admin import router as admin_router
 from app.api.patients import router as patients_router
 from app.api.reports import router as reports_router
+from app.api.clinical_records import router as clinical_records_router
+from app.api.predictions import router as predictions_router
 
 app = FastAPI(
     title="MaternalAI OCR API",
@@ -38,14 +40,16 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(allowed_origins),
     allow_credentials=False,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(auth_router)
 app.include_router(admin_router)
 app.include_router(patients_router)
 app.include_router(reports_router)
+app.include_router(clinical_records_router)
+app.include_router(predictions_router)
 
 
 @app.on_event("startup")

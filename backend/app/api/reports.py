@@ -15,6 +15,21 @@ from app.auth.dependencies import current_user
 from app.db.session import get_request_db_session
 from app.models import MedicalReport, User
 from app.schemas.report import ReportListResponse, ReportResponse
+from app.schemas.persisted_ocr import (
+    PersistedOCRAttemptMetadata,
+    PersistedOCRHistoryResponse,
+    PersistedOCRResponse,
+    PersistedOCRTextResponse,
+    PersistedExtractionResponse,
+)
+from app.services.persisted_ocr_service import (
+    PersistedOCRPersistenceError,
+    PersistedOCRUnavailableError,
+    extract_persisted_ocr_fields,
+    get_persisted_ocr_text,
+    list_persisted_ocr_attempts,
+    process_persisted_report,
+)
 from app.services.report_service import (
     ReportServiceError,
     archive_report,
@@ -79,6 +94,111 @@ def _stream_file(file_handle) -> Iterator[bytes]:
             yield chunk
     finally:
         file_handle.close()
+
+
+@router.post("/reports/{report_id}/ocr", response_model=PersistedOCRResponse)
+def process_report_ocr(
+    report_id: str,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_request_db_session),
+    storage: ReportStorageService = Depends(get_report_storage_service),
+) -> PersistedOCRResponse:
+    try:
+        outcome = process_persisted_report(
+            session,
+            user=user,
+            report_id=report_id,
+            storage=storage,
+        )
+    except ReportServiceError as exc:
+        raise _service_error(exc) from exc
+    except PersistedOCRPersistenceError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return PersistedOCRResponse.model_validate(outcome, from_attributes=True)
+
+
+@router.get("/reports/{report_id}/ocr", response_model=PersistedOCRHistoryResponse)
+def ocr_history(
+    report_id: str,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_request_db_session),
+) -> PersistedOCRHistoryResponse:
+    try:
+        attempts = list_persisted_ocr_attempts(session, user=user, report_id=report_id)
+    except ReportServiceError as exc:
+        raise _service_error(exc) from exc
+    return PersistedOCRHistoryResponse(
+        report_id=report_id,
+        attempts=[
+            PersistedOCRAttemptMetadata(
+                ocr_result_id=item.id,
+                attempt_number=item.attempt_number,
+                status=item.status,
+                engine_name=item.engine_name,
+                page_count=item.page_count,
+                character_count=item.character_count,
+                created_at=item.created_at,
+            )
+            for item in attempts
+        ],
+    )
+
+
+@router.get("/reports/{report_id}/ocr/{ocr_result_id}", response_model=PersistedOCRTextResponse)
+def ocr_text(
+    report_id: str,
+    ocr_result_id: str,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_request_db_session),
+) -> PersistedOCRTextResponse:
+    try:
+        result = get_persisted_ocr_text(
+            session,
+            user=user,
+            report_id=report_id,
+            ocr_result_id=ocr_result_id,
+        )
+    except ReportServiceError as exc:
+        raise _service_error(exc) from exc
+    except PersistedOCRUnavailableError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except PersistedOCRPersistenceError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return PersistedOCRTextResponse(
+        report_id=result.report_id,
+        ocr_result_id=result.id,
+        attempt_number=result.attempt_number,
+        status=result.status,
+        engine_name=result.engine_name,
+        page_count=result.page_count,
+        character_count=result.character_count,
+        created_at=result.created_at,
+        extracted_text=result.extracted_text,
+    )
+
+
+@router.post("/reports/{report_id}/ocr/{ocr_result_id}/extract", response_model=PersistedExtractionResponse)
+def extract_persisted_report_fields(
+    report_id: str,
+    ocr_result_id: str,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_request_db_session),
+) -> ExtractionResponse:
+    try:
+        extracted = extract_persisted_ocr_fields(
+            session,
+            user=user,
+            report_id=report_id,
+            ocr_result_id=ocr_result_id,
+        )
+    except ReportServiceError as exc:
+        raise _service_error(exc) from exc
+    except PersistedOCRUnavailableError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    except PersistedOCRPersistenceError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return PersistedExtractionResponse(**extracted)
 
 
 @router.post("/patients/{patient_id}/reports", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
